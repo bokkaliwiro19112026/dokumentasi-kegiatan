@@ -2,15 +2,1429 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Dokumentasi Kegiatan</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sistem Dokumentasi Kegiatan</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+  <!-- Leaflet CSS & JS untuk Peta Geotag -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-    html, body { width: 100%; height: 100%; overflow: hidden; background: #f8f9fa; }
-    iframe { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; border: none; }
+    body { background-color: #f4f6f9; overflow-x: hidden; }
+    #wrapper { display: flex; width: 100%; align-items: stretch; }
+    #sidebar {
+      min-width: 250px; max-width: 250px; min-height: 100vh;
+      background: #212529; color: #fff; transition: all 0.3s ease;
+      z-index: 1050;
+    }
+    #sidebar .nav-link { color: #adb5bd; padding: 12px 20px; border-radius: 5px; margin: 4px 10px; }
+    #sidebar .nav-link:hover, #sidebar .nav-link.active { background: #0d6efd; color: #fff; }
+    #content { width: 100%; padding: 25px; transition: all 0.3s ease; }
+    .kegiatan-card { border-left: 4px solid #0d6efd; background: #fff; padding: 15px; border-radius: 8px; margin-bottom: 15px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+    .img-preview { 
+      width: 100%; 
+      height: 220px; 
+      object-fit: cover;
+      object-position: center; 
+      border-radius: 6px 6px 0 0; 
+    }
+
+    /* Pengaturan Khusus Layar HP / Mobile */
+    @media (max-width: 767.98px) {
+      #sidebar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        height: 100vh;
+        margin-left: -250px;
+      }
+      #sidebar.active {
+        margin-left: 0;
+      }
+      #content {
+        padding: 15px;
+      }
+      #sidebar-overlay {
+        display: none;
+        position: fixed;
+        top: 0; left: 0; width: 100vw; height: 100vh;
+        background: rgba(0, 0, 0, 0.5);
+        z-index: 1040;
+      }
+      #sidebar-overlay.active {
+        display: block;
+      }
+    }
   </style>
 </head>
 <body>
-  <iframe src="https://script.google.com/macros/s/AKfycbxzcU-YFeGNgGVZYDNAB1vFZKRBIYBSp2m-DyoVxKZrCR9Xhgxs5wOmCj0mzYI0CMrn/exec" allow="geolocation *; camera *; microphone *" allowfullscreen></iframe>
+
+  <!-- HALAMAN LOGIN -->
+  <div id="login-section" class="container d-flex justify-content-center align-items-center vh-100">
+    <div class="card shadow p-4" style="width: 100%; max-width: 400px;">
+      <h4 class="text-center mb-4 fw-bold text-primary">Login Dokumentasi</h4>
+      <form id="form-login">
+        <div class="mb-3">
+          <label class="form-label">Email</label>
+          <input type="email" id="login-email" class="form-control" required placeholder="nama@email.com">
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Password</label>
+          <input type="password" id="login-pass" class="form-control" required placeholder="******">
+        </div>
+        <button type="submit" id="btn-login" class="btn btn-primary w-100">Masuk</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- HALAMAN UTAMA (DASHBOARD + SIDEBAR) -->
+  <div id="app-section" class="d-none">
+    <div id="wrapper">
+
+      <div id="sidebar-overlay" onclick="toggleSidebar()"></div>
+      <nav id="sidebar">
+        <div class="p-4 border-bottom border-secondary d-flex justify-content-between align-items-center">
+          <div>
+            <h5 class="fw-bold mb-1"><i class="bi bi-camera-fill me-2"></i>DocApp</h5>
+            <small class="text-info d-block" id="user-display-name">User</small>
+            <small class="text-muted" id="user-display-email" style="font-size: 0.75rem;"></small>
+          </div>
+          <button class="btn btn-sm btn-outline-light d-md-none" onclick="toggleSidebar()">
+            <i class="bi bi-x-lg"></i>
+          </button>
+        </div>
+        <ul class="nav flex-column mt-3">
+          <li class="nav-item">
+            <a href="#" class="nav-link active" onclick="switchMenu('input', this)">
+              <i class="bi bi-plus-circle me-2"></i> Input Kegiatan
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="#" class="nav-link" onclick="switchMenu('riwayat', this)">
+              <i class="bi bi-folder2-open me-2"></i> Riwayat Dokumentasi
+            </a>
+          </li>
+          <li class="nav-item mt-5">
+            <a href="#" class="nav-link text-danger" onclick="logout()">
+              <i class="bi bi-box-arrow-left me-2"></i> Keluar (Logout)
+            </a>
+          </li>
+        </ul>
+      </nav>
+
+      <!-- Konten Utama -->
+      <div id="content">
+        <div class="d-flex d-md-none justify-content-between align-items-center bg-dark text-white p-3 rounded mb-3 shadow-sm">
+          <button class="btn btn-outline-light btn-sm" onclick="toggleSidebar()">
+            <i class="bi bi-list fs-5"></i> Menu
+          </button>
+          <span class="fw-bold"><i class="bi bi-camera-fill me-1"></i>DocApp</span>
+        </div>
+
+        <!-- MENU 1: INPUT DINAMIS -->
+        <div id="menu-input">
+          <h3 class="mb-4 fw-bold">Input Dokumentasi Kegiatan</h3>
+          <div class="card shadow-sm p-4">
+            <div class="row g-3 mb-3">
+              <div class="col-md-6">
+                <label class="form-label fw-bold">Bulan Kegiatan</label>
+                <select id="input-bulan" class="form-select">
+                  <option value="Januari">Januari</option>
+                  <option value="Februari">Februari</option>
+                  <option value="Maret">Maret</option>
+                  <option value="April">April</option>
+                  <option value="Mei">Mei</option>
+                  <option value="Juni">Juni</option>
+                  <option value="Juli">Juli</option>
+                  <option value="Agustus">Agustus</option>
+                  <option value="September">September</option>
+                  <option value="Oktober">Oktober</option>
+                  <option value="November">November</option>
+                  <option value="Desember">Desember</option>
+                </select>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label fw-bold">Tahun Kegiatan</label>
+                <input type="number" id="input-tahun" class="form-control" value="2026" min="2000" max="2100" required placeholder="Contoh: 2026">
+              </div>
+            </div>
+
+            <!-- Container Baris Dinamis -->
+            <div id="dynamic-container"></div>
+
+            <div class="d-flex justify-content-between mt-3 flex-wrap gap-2">
+              <div class="d-flex gap-2">
+                <button type="button" class="btn btn-outline-primary" onclick="tambahBarisKegiatan(false)">
+                  <i class="bi bi-plus-lg"></i> Tambah Kegiatan Lain
+                </button>
+                <button type="button" class="btn btn-outline-secondary" onclick="tambahBarisKegiatan(true)">
+                  <i class="bi bi-files"></i> Tambah (Nama Kegiatan Sama)
+                </button>
+              </div>
+              <button type="button" id="btn-simpan-semua" class="btn btn-success px-4" onclick="simpanSemuaKegiatan()">
+                <i class="bi bi-cloud-arrow-up"></i> Simpan Semua Kegiatan
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- MENU 2: RIWAYAT DIKELOMPOKKAN PER BULAN -->
+        <div id="menu-riwayat" class="d-none">
+          <div class="d-flex justify-content-between align-items-center mb-4">
+            <h3 class="fw-bold mb-0">Dokumentasi Kegiatan Saya</h3>
+            <button class="btn btn-sm btn-secondary" onclick="loadDataKegiatan()">
+              <i class="bi bi-arrow-clockwise"></i> Refresh Data
+            </button>
+          </div>
+
+          <div class="card shadow-sm border-0 mb-4 bg-white">
+            <div class="card-body py-3">
+              <div class="row g-2 align-items-end">
+                <div class="col-md-4 col-sm-6">
+                  <label class="form-label small fw-bold text-muted mb-1">
+                    <i class="bi bi-funnel me-1"></i>Filter Tahun
+                  </label>
+                  <select id="filter-riwayat-tahun" class="form-select form-select-sm" onchange="renderRiwayatFiltered()">
+                    <option value="ALL">Semua Tahun</option>
+                  </select>
+                </div>
+                <div class="col-md-4 col-sm-6">
+                  <label class="form-label small fw-bold text-muted mb-1">
+                    <i class="bi bi-calendar-month me-1"></i>Filter Bulan
+                  </label>
+                  <select id="filter-riwayat-bulan" class="form-select form-select-sm" onchange="renderRiwayatFiltered()">
+                    <option value="ALL">Semua Bulan</option>
+                    <option value="Januari">Januari</option>
+                    <option value="Februari">Februari</option>
+                    <option value="Maret">Maret</option>
+                    <option value="April">April</option>
+                    <option value="Mei">Mei</option>
+                    <option value="Juni">Juni</option>
+                    <option value="Juli">Juli</option>
+                    <option value="Agustus">Agustus</option>
+                    <option value="September">September</option>
+                    <option value="Oktober">Oktober</option>
+                    <option value="November">November</option>
+                    <option value="Desember">Desember</option>
+                  </select>
+                </div>
+                <div class="col-md-4 col-sm-12">
+                  <button type="button" class="btn btn-sm btn-outline-secondary w-100" onclick="resetFilterRiwayat()">
+                    <i class="bi bi-arrow-counterclockwise me-1"></i>Tampilkan Semua
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="riwayat-container"></div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL EDIT KEGIATAN -->
+  <div class="modal fade" id="modalEditKegiatan" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold">Edit Dokumentasi Kegiatan</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" onclick="tutupModalEdit()"></button>
+        </div>
+        <div class="modal-body">
+          <input type="hidden" id="edit-id">
+          <div class="mb-3">
+            <label class="form-label fw-bold">Bulan Kegiatan</label>
+            <select id="edit-bulan" class="form-select">
+              <option value="Januari">Januari</option>
+              <option value="Februari">Februari</option>
+              <option value="Maret">Maret</option>
+              <option value="April">April</option>
+              <option value="Mei">Mei</option>
+              <option value="Juni">Juni</option>
+              <option value="Juli">Juli</option>
+              <option value="Agustus">Agustus</option>
+              <option value="September">September</option>
+              <option value="Oktober">Oktober</option>
+              <option value="November">November</option>
+              <option value="Desember">Desember</option>
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-bold">Tahun Kegiatan</label>
+            <input type="number" id="edit-tahun" class="form-control" min="2000" max="2100">
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-bold">Nama Kegiatan</label>
+            <input type="text" id="edit-nama" class="form-control" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-bold">Tempat Kegiatan</label>
+            <input type="text" id="edit-tempat" class="form-control" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-bold">Ganti Foto (Opsional)</label>
+            <input type="file" id="edit-foto" class="form-control" accept="image/*">
+            <small class="text-muted">Biarkan kosong jika tidak ingin mengganti foto saat ini.</small>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" onclick="tutupModalEdit()">Batal</button>
+          <button type="button" id="btn-simpan-edit" class="btn btn-primary" onclick="simpanPerubahanEdit()">Simpan Perubahan</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bootstrap 5 JS Bundle & DOCX Library -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.min.js"></script>
+
+  <script>
+    // =========================================================================
+    // GANTI DENGAN URL DEPLOYMENT WEB APP GOOGLE APPS SCRIPT ANDA (/exec)
+    // =========================================================================
+    const API_URL = 'PASTE_URL_WEB_APP_ANDA_DI_SINI';
+
+    let currentUser = null;
+    let rowCounter = 0;
+    let modalEditInstance = null;
+    const mapInstances = {};
+    let cacheDataBulan = {};
+
+    // Helper komunikasi HTTP ke Google Apps Script (tanpa CORS preflight)
+    async function callApi(action, payload = {}) {
+      const response = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action, ...payload })
+      });
+      if (!response.ok) {
+        throw new Error(`HTTP Error ${response.status}`);
+      }
+      return await response.json();
+    }
+
+    window.onload = function() {
+      const savedUser = sessionStorage.getItem('docAppUser');
+      if (savedUser) {
+        currentUser = JSON.parse(savedUser);
+        tampilkanDashboard();
+      }
+      tambahBarisKegiatan();
+    };
+
+    document.getElementById('form-login').addEventListener('submit', async function(e) {
+      e.preventDefault();
+      const email = document.getElementById('login-email').value;
+      const pass = document.getElementById('login-pass').value;
+      const btn = document.getElementById('btn-login');
+      
+      btn.disabled = true;
+      btn.innerText = 'Memverifikasi...';
+
+      try {
+        const res = await callApi('loginUser', { email: email, password: pass });
+        if (res && res.status === 'success') {
+          currentUser = { email: res.email, nama: res.nama };
+          sessionStorage.setItem('docAppUser', JSON.stringify(currentUser));
+          tampilkanDashboard();
+        } else {
+          alert(res ? res.message : 'Email atau password salah!');
+        }
+      } catch (err) {
+        alert('Gagal terhubung ke server: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.innerText = 'Masuk';
+      }
+    });
+
+    function tampilkanDashboard() {
+      document.getElementById('login-section').classList.add('d-none');
+      document.getElementById('app-section').classList.remove('d-none');
+      document.getElementById('user-display-name').innerText = currentUser.nama;
+      document.getElementById('user-display-email').innerText = currentUser.email;
+    }
+
+    function logout() {
+      sessionStorage.removeItem('docAppUser');
+      currentUser = null;
+      document.getElementById('app-section').classList.add('d-none');
+      document.getElementById('login-section').classList.remove('d-none');
+      document.getElementById('form-login').reset();
+    }
+
+    function toggleSidebar() {
+      document.getElementById('sidebar').classList.toggle('active');
+      document.getElementById('sidebar-overlay').classList.toggle('active');
+    }
+
+    function switchMenu(menu, el) {
+      document.querySelectorAll('#sidebar .nav-link').forEach(link => link.classList.remove('active'));
+      el.classList.add('active');
+
+      if (menu === 'input') {
+        document.getElementById('menu-input').classList.remove('d-none');
+        document.getElementById('menu-riwayat').classList.add('d-none');
+      } else {
+        document.getElementById('menu-input').classList.add('d-none');
+        document.getElementById('menu-riwayat').classList.remove('d-none');
+        loadDataKegiatan();
+      }
+
+      if (window.innerWidth < 768) {
+        document.getElementById('sidebar').classList.remove('active');
+        document.getElementById('sidebar-overlay').classList.remove('active');
+      }
+    }
+
+    function tambahBarisKegiatan(salinNamaSebelumnya = false) {
+      let namaDefault = '';
+      if (salinNamaSebelumnya) {
+        const semuaInputNama = document.querySelectorAll('.input-nama');
+        if (semuaInputNama.length > 0) {
+          namaDefault = semuaInputNama[semuaInputNama.length - 1].value;
+        }
+      }
+
+      rowCounter++;
+      const currentRowId = rowCounter;
+      const container = document.getElementById('dynamic-container');
+
+      const now = new Date();
+      now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+      const defaultDateTime = now.toISOString().slice(0, 16);
+
+      const div = document.createElement('div');
+      div.className = 'kegiatan-card item-kegiatan';
+      div.id = `row-${currentRowId}`;
+      div.innerHTML = `
+        <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+          <div class="d-flex align-items-center gap-3">
+            <span class="badge bg-primary">Kegiatan #${currentRowId}</span>
+            <div class="form-check form-switch mb-0">
+              <input class="form-check-input toggle-geotag" type="checkbox" id="use-geotag-${currentRowId}" onchange="toggleGeotagSection(${currentRowId}, this.checked)">
+              <label class="form-check-label small fw-bold text-secondary" for="use-geotag-${currentRowId}" style="cursor:pointer;">
+                Tempel Watermark Geotag
+              </label>
+            </div>
+          </div>
+          ${currentRowId > 1 ? `<button type="button" class="btn btn-sm btn-outline-danger" onclick="hapusBaris('row-${currentRowId}')"><i class="bi bi-trash"></i> Hapus</button>` : ''}
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-md-6" id="nama-wrapper-${currentRowId}">
+            <label class="form-label fw-bold">Nama Kegiatan</label>
+            <input type="text" class="form-control input-nama" required placeholder="Contoh: Rapat Koordinasi">
+          </div>
+          <div class="col-md-6" id="tempat-wrapper-${currentRowId}">
+            <label class="form-label fw-bold">Tempat Kegiatan</label>
+            <input type="text" class="form-control input-tempat" required placeholder="Contoh: Aula Utama">
+          </div>
+          <div class="col-md-4 d-none" id="waktu-wrapper-${currentRowId}">
+            <label class="form-label fw-bold">Tanggal & Waktu Geotag</label>
+            <input type="datetime-local" class="form-control input-waktu" value="${defaultDateTime}">
+          </div>
+        </div>
+
+        <!-- Bagian Peta Geotag (Default Tersembunyi sampai Switch Dinyalakan) -->
+        <div class="row g-3 align-items-start border-top pt-2 mb-3 d-none" id="geotag-section-${currentRowId}">
+          <div class="col-md-6">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <label class="form-label fw-bold mb-0"><i class="bi bi-geo-alt-fill text-danger"></i> Titik Peta (Geser Pin / GPS)</label>
+              <button type="button" class="btn btn-xs btn-outline-success py-0 px-2" style="font-size: 0.8rem;" onclick="ambilLokasiGPS(${currentRowId})">
+                <i class="bi bi-crosshair"></i> Lokasi GPS Saya
+              </button>
+            </div>
+            <div id="map-${currentRowId}" style="height: 190px; border-radius: 6px; border: 1px solid #ced4da; z-index: 1;"></div>
+          </div>
+
+          <div class="col-md-6">
+            <div class="mb-2">
+              <label class="form-label fw-bold mb-1">Koordinat (Lat, Lng)</label>
+              <input type="text" class="form-control form-control-sm input-koordinat bg-light" id="coord-${currentRowId}" readonly placeholder="Memuat koordinat...">
+            </div>
+            <div>
+              <label class="form-label fw-bold mb-1">Alamat Otomatis (Bisa Diedit)</label>
+              <textarea class="form-control form-control-sm input-alamat" id="alamat-${currentRowId}" rows="2" placeholder="Mengambil alamat dari titik peta..."></textarea>
+            </div>
+          </div>
+        </div>
+
+        <!-- Input Foto Selalu Tampil -->
+        <div class="border-top pt-2">
+          <label class="form-label fw-bold mb-1" id="label-foto-${currentRowId}">Foto Kegiatan (Asli Tanpa Tambahan Geotag)</label>
+          <input type="file" class="form-control form-control-sm input-foto" accept="image/*" required>
+        </div>
+      `;
+
+      container.appendChild(div);
+
+      if (namaDefault) {
+        div.querySelector('.input-nama').value = namaDefault;
+        div.querySelector('.input-tempat').focus();
+      }
+    }
+
+    function hapusBaris(rowId) {
+      const numericId = rowId.replace('row-', '');
+      if (mapInstances[numericId] && mapInstances[numericId].map) {
+        mapInstances[numericId].map.remove();
+        delete mapInstances[numericId];
+      }
+      document.getElementById(rowId).remove();
+    }
+
+    function toggleGeotagSection(rowId, isChecked) {
+      const geotagSection = document.getElementById(`geotag-section-${rowId}`);
+      const waktuWrapper = document.getElementById(`waktu-wrapper-${rowId}`);
+      const namaWrapper = document.getElementById(`nama-wrapper-${rowId}`);
+      const tempatWrapper = document.getElementById(`tempat-wrapper-${rowId}`);
+      const labelFoto = document.getElementById(`label-foto-${rowId}`);
+
+      if (isChecked) {
+        geotagSection.classList.remove('d-none');
+        waktuWrapper.classList.remove('d-none');
+        namaWrapper.className = 'col-md-4';
+        tempatWrapper.className = 'col-md-4';
+        labelFoto.innerText = 'Foto Kegiatan (Otomatis Ditempel Geotag)';
+
+        if (!mapInstances[rowId]) {
+          setTimeout(() => {
+            initLeafletMap(rowId, -7.4586, 109.8519);
+          }, 150);
+        } else if (mapInstances[rowId].map) {
+          setTimeout(() => mapInstances[rowId].map.invalidateSize(), 100);
+        }
+      } else {
+        geotagSection.classList.add('d-none');
+        waktuWrapper.classList.add('d-none');
+        namaWrapper.className = 'col-md-6';
+        tempatWrapper.className = 'col-md-6';
+        labelFoto.innerText = 'Foto Kegiatan (Asli Tanpa Tambahan Geotag)';
+      }
+    }
+
+    // Kompres foto + tempel watermark gaya Timemark (Bersih Tanpa Catatan & Badge)
+    function readFileAsBase64(file, geotagInfo = null, maxWidth = 1024, quality = 0.80) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+          const img = new Image();
+          img.onload = function() {
+            let width = img.width;
+            let height = img.height;
+
+            if (width > maxWidth) {
+              height = Math.round((height * maxWidth) / width);
+              width = maxWidth;
+            }
+
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, width, height);
+
+            if (geotagInfo) {
+              const margin = Math.round(width * 0.038);
+              const maxTextWidth = width - (margin * 2);
+
+              const timeFontSize = Math.max(48, Math.round(width * 0.092));
+              const dateFontSize = Math.max(20, Math.round(width * 0.036));
+              const dayFontSize = Math.max(19, Math.round(width * 0.033));
+              const detailFontSize = Math.max(18, Math.round(width * 0.032));
+              const lineStep = Math.round(detailFontSize * 1.38);
+
+              ctx.font = `600 ${detailFontSize}px Arial, sans-serif`;
+              const words = (geotagInfo.alamat || '').split(' ');
+              const alamatLines = [];
+              let line = '';
+              for (let w = 0; w < words.length; w++) {
+                const testLine = line + words[w] + ' ';
+                if (ctx.measureText(testLine).width > maxTextWidth && w > 0) {
+                  alamatLines.push(line.trim());
+                  line = words[w] + ' ';
+                  if (alamatLines.length >= 2) break;
+                } else {
+                  line = testLine;
+                }
+              }
+              if (alamatLines.length < 2 && line.trim()) {
+                alamatLines.push(line.trim());
+              }
+
+              const totalDetailLines = 1 + alamatLines.length;
+              const headerY = height - margin - (totalDetailLines * lineStep) - Math.round(detailFontSize * 0.45);
+              const gradHeight = Math.min(height, (height - headerY) + timeFontSize + Math.round(width * 0.05));
+
+              const gradient = ctx.createLinearGradient(0, height - gradHeight, 0, height);
+              gradient.addColorStop(0, 'rgba(0, 0, 0, 0)');
+              gradient.addColorStop(0.3, 'rgba(0, 0, 0, 0.58)');
+              gradient.addColorStop(1, 'rgba(0, 0, 0, 0.88)');
+              ctx.fillStyle = gradient;
+              ctx.fillRect(0, height - gradHeight, width, gradHeight);
+
+              ctx.shadowColor = 'rgba(0, 0, 0, 0.95)';
+              ctx.shadowBlur = Math.max(4, Math.round(width * 0.006));
+              ctx.shadowOffsetX = 1;
+              ctx.shadowOffsetY = 2;
+
+              ctx.font = `bold ${timeFontSize}px Arial, sans-serif`;
+              ctx.fillStyle = '#ffffff';
+              const jamStr = geotagInfo.jam || '08:00';
+              ctx.fillText(jamStr, margin, headerY);
+              const jamWidth = ctx.measureText(jamStr).width;
+
+              const barX = margin + jamWidth + Math.round(width * 0.022);
+              const barWidth = Math.max(5, Math.round(width * 0.008));
+              const barHeight = Math.round(timeFontSize * 0.85);
+              ctx.fillStyle = '#ffc107';
+              ctx.fillRect(barX, headerY - barHeight + Math.round(timeFontSize * 0.06), barWidth, barHeight);
+
+              const dateX = barX + barWidth + Math.round(width * 0.02);
+              ctx.font = `bold ${dateFontSize}px Arial, sans-serif`;
+              ctx.fillStyle = '#ffffff';
+              ctx.fillText(geotagInfo.tanggal || '', dateX, headerY - Math.round(timeFontSize * 0.44));
+
+              ctx.font = `${dayFontSize}px Arial, sans-serif`;
+              ctx.fillStyle = '#f8f9fa';
+              ctx.fillText(geotagInfo.hari || '', dateX, headerY - Math.round(timeFontSize * 0.04));
+
+              let curY = headerY + Math.round(detailFontSize * 1.45);
+              ctx.font = `${detailFontSize}px Arial, sans-serif`;
+              ctx.fillStyle = '#f1f3f5';
+              ctx.fillText(`Koordinat: ${geotagInfo.koordinat}`, margin, curY);
+              curY += lineStep;
+
+              alamatLines.forEach((adrLine) => {
+                ctx.fillText(adrLine, margin, curY);
+                curY += lineStep;
+              });
+            }
+
+            const compressedDataUrl = canvas.toDataURL('image/jpeg', quality);
+            const cleanName = file.name.replace(/\.[^/.]+$/, "") + ".jpg";
+            resolve({ name: cleanName, data: compressedDataUrl });
+          };
+          img.onerror = () => resolve({ name: file.name, data: e.target.result });
+          img.src = e.target.result;
+        };
+        reader.onerror = error => reject(error);
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function simpanSemuaKegiatan() {
+      const btn = document.getElementById('btn-simpan-semua');
+      const originalBtnHtml = btn ? btn.innerHTML : 'Simpan Semua Kegiatan';
+
+      try {
+        const elBulan = document.getElementById('input-bulan') 
+                     || document.getElementById('bulan') 
+                     || document.querySelector('#menu-input select');
+
+        if (!elBulan) {
+          alert('Elemen pilihan Bulan (<select>) tidak ditemukan di form input.');
+          return;
+        }
+        const bulan = elBulan.value;
+
+        const elTahun = document.getElementById('input-tahun');
+        const tahun = elTahun && elTahun.value.trim() ? elTahun.value.trim() : new Date().getFullYear().toString();
+
+        if (!/^\d{4}$/.test(tahun)) {
+          alert('Harap isi Tahun Kegiatan dengan 4 digit angka (contoh: 2026).');
+          return;
+        }
+
+        const items = document.querySelectorAll('.item-kegiatan');
+
+        if (items.length === 0) {
+          alert('Belum ada baris kegiatan yang ditambahkan.');
+          return;
+        }
+
+        let daftarKegiatan = [];
+        for (let i = 0; i < items.length; i++) {
+          const elNama = items[i].querySelector('.input-nama');
+          const elTempat = items[i].querySelector('.input-tempat');
+          const elToggleGeotag = items[i].querySelector('.toggle-geotag');
+          const fileInput = items[i].querySelector('.input-foto');
+
+          const nama = elNama ? elNama.value.trim() : '';
+          const tempat = elTempat ? elTempat.value.trim() : '';
+          const useGeotag = elToggleGeotag ? elToggleGeotag.checked : false;
+
+          if (!nama || !tempat || !fileInput || fileInput.files.length === 0) {
+            alert(`Harap lengkapi Nama, Tempat, dan Foto pada Kegiatan #${i + 1}`);
+            return;
+          }
+
+          let geotagInfo = null;
+          if (useGeotag) {
+            const elWaktu = items[i].querySelector('.input-waktu');
+            const elKoordinat = items[i].querySelector('.input-koordinat');
+            const elAlamat = items[i].querySelector('.input-alamat');
+
+            const waktuRaw = elWaktu ? elWaktu.value : '';
+            const koordinat = elKoordinat ? elKoordinat.value.trim() : '';
+            const alamat = elAlamat ? elAlamat.value.trim() : '';
+
+            const parsedDate = waktuRaw ? new Date(waktuRaw) : new Date();
+            const dt = isNaN(parsedDate.getTime()) ? new Date() : parsedDate;
+
+            const jamStr = dt.toLocaleTimeString('id-ID', {
+              hour: '2-digit', minute: '2-digit'
+            }).replace('.', ':');
+            const tanggalStr = dt.toLocaleDateString('id-ID', {
+              day: '2-digit', month: '2-digit', year: 'numeric'
+            });
+            const hariStr = dt.toLocaleDateString('id-ID', {
+              weekday: 'long'
+            });
+
+            geotagInfo = {
+              jam: jamStr,
+              tanggal: tanggalStr,
+              hari: hariStr,
+              koordinat: koordinat || '-',
+              alamat: alamat || tempat
+            };
+          }
+
+          if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = `<span class="spinner-border spinner-border-sm"></span> Memproses Foto #${i + 1}...`;
+          }
+
+          const fileObj = await readFileAsBase64(fileInput.files[0], geotagInfo);
+          
+          daftarKegiatan.push({
+            namaKegiatan: nama,
+            tempatKegiatan: tempat,
+            fileName: fileObj.name,
+            fileData: fileObj.data
+          });
+        }
+
+        if (btn) {
+          btn.disabled = true;
+          btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Mengunggah ke Drive...';
+        }
+
+        const res = await callApi('simpanBanyakKegiatan', {
+          emailUser: currentUser.email,
+          bulan: bulan,
+          tahun: tahun,
+          daftarKegiatan: daftarKegiatan
+        });
+
+        if (res && res.status === 'success') {
+          alert(res.message);
+          document.getElementById('dynamic-container').innerHTML = '';
+          Object.keys(mapInstances).forEach(k => delete mapInstances[k]);
+          rowCounter = 0;
+          tambahBarisKegiatan();
+        } else {
+          alert(res ? res.message : 'Gagal menyimpan data.');
+        }
+
+      } catch (err) {
+        alert('Error saat memproses form: ' + err.message);
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = originalBtnHtml;
+        }
+      }
+    }
+
+    async function loadDataKegiatan() {
+      const container = document.getElementById('riwayat-container');
+      container.innerHTML = '<div class="text-center py-5"><div class="spinner-border text-primary"></div><p class="mt-2">Mengambil data...</p></div>';
+
+      try {
+        const dataPerTahun = await callApi('getKegiatanByUser', { emailUser: currentUser.email });
+        cacheDataBulan = dataPerTahun || {};
+        isiOpsiFilterTahun();
+        renderRiwayatFiltered();
+      } catch (err) {
+        container.innerHTML = `<div class="alert alert-danger">Gagal memuat data: ${err.message}</div>`;
+      }
+    }
+
+    function isiOpsiFilterTahun() {
+      const elFilterTahun = document.getElementById('filter-riwayat-tahun');
+      if (!elFilterTahun) return;
+
+      const tahunSebelumnya = elFilterTahun.value || 'ALL';
+      const daftarTahun = Object.keys(cacheDataBulan).sort((a, b) => b.localeCompare(a));
+
+      let optionsHtml = '<option value="ALL">Semua Tahun</option>';
+      daftarTahun.forEach(thn => {
+        optionsHtml += `<option value="${thn}">Tahun ${thn}</option>`;
+      });
+
+      elFilterTahun.innerHTML = optionsHtml;
+      if (tahunSebelumnya !== 'ALL' && daftarTahun.includes(tahunSebelumnya)) {
+        elFilterTahun.value = tahunSebelumnya;
+      } else {
+        elFilterTahun.value = 'ALL';
+      }
+    }
+
+    function resetFilterRiwayat() {
+      const elTahun = document.getElementById('filter-riwayat-tahun');
+      const elBulan = document.getElementById('filter-riwayat-bulan');
+      if (elTahun) elTahun.value = 'ALL';
+      if (elBulan) elBulan.value = 'ALL';
+      renderRiwayatFiltered();
+    }
+
+    function renderRiwayatFiltered() {
+      const container = document.getElementById('riwayat-container');
+      container.innerHTML = '';
+
+      const semuaTahun = Object.keys(cacheDataBulan).sort((a, b) => b.localeCompare(a));
+      if (semuaTahun.length === 0) {
+        container.innerHTML = '<div class="alert alert-info">Belum ada dokumentasi kegiatan yang Anda unggah.</div>';
+        return;
+      }
+
+      const filterTahun = document.getElementById('filter-riwayat-tahun')?.value || 'ALL';
+      const filterBulan = document.getElementById('filter-riwayat-bulan')?.value || 'ALL';
+
+      const daftarTahunTampil = filterTahun === 'ALL'
+        ? semuaTahun
+        : semuaTahun.filter(thn => thn === filterTahun);
+
+      const urutanBulan = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+      const jumlahKolom = window.innerWidth >= 992 ? 4 : (window.innerWidth >= 576 ? 2 : 1);
+      let totalTampil = 0;
+
+      daftarTahunTampil.forEach(tahun => {
+        const semuaBulanDiTahun = Object.keys(cacheDataBulan[tahun] || {}).sort((a, b) => {
+          const idxA = urutanBulan.indexOf(a);
+          const idxB = urutanBulan.indexOf(b);
+          if (idxA === -1 && idxB === -1) return a.localeCompare(b);
+          if (idxA === -1) return 1;
+          if (idxB === -1) return -1;
+          return idxA - idxB;
+        });
+
+        const daftarBulanTampil = filterBulan === 'ALL'
+          ? semuaBulanDiTahun
+          : semuaBulanDiTahun.filter(bln => bln === filterBulan);
+
+        if (daftarBulanTampil.length === 0) return;
+
+        const yearWrapper = document.createElement('div');
+        yearWrapper.className = 'mb-5 p-3 p-md-4 bg-white rounded shadow-sm border';
+        yearWrapper.innerHTML = `
+          <h4 class="fw-bold text-dark border-bottom pb-2 mb-4">
+            <i class="bi bi-calendar3 text-primary me-2"></i>Tahun ${tahun}
+          </h4>
+        `;
+
+        daftarBulanTampil.forEach(bulan => {
+          const safeGroupId = `${tahun}-${bulan}`.replace(/\s+/g, '-');
+          const items = cacheDataBulan[tahun][bulan] || [];
+          const totalAwal = items.length;
+          totalTampil += totalAwal;
+
+          const sectionDiv = document.createElement('div');
+          sectionDiv.className = 'mb-4';
+
+          sectionDiv.innerHTML = `
+            <div class="d-flex flex-wrap justify-content-between align-items-center bg-light p-2 px-3 rounded border-start border-4 border-primary mb-3 gap-2">
+              <div class="d-flex flex-wrap align-items-center gap-3">
+                <h5 class="fw-bold text-dark mb-0 fs-6">
+                  <i class="bi bi-calendar-event me-2 text-primary"></i>Bulan ${bulan} ${tahun}
+                  <span class="badge bg-secondary ms-1">${totalAwal} Kegiatan</span>
+                </h5>
+                <div class="form-check mb-0">
+                  <input class="form-check-input" type="checkbox" id="check-all-${safeGroupId}" checked onchange="togglePilihSemua('${safeGroupId}', this.checked)">
+                  <label class="form-check-label small text-muted" for="check-all-${safeGroupId}" style="cursor:pointer;">Pilih Semua</label>
+                </div>
+              </div>
+
+              <button id="btn-export-${safeGroupId}" class="btn btn-sm btn-primary" onclick="exportLaporanWord('${bulan}', '${tahun}', this)">
+                <i class="bi bi-file-earmark-word me-1"></i> Export Word (${totalAwal} Halaman)
+              </button>
+            </div>
+          `;
+
+          const gridDiv = document.createElement('div');
+          gridDiv.style.display = 'grid';
+          gridDiv.style.gridTemplateColumns = `repeat(${jumlahKolom}, minmax(0, 1fr))`;
+          gridDiv.style.gap = '16px';
+
+          items.forEach((keg, idx) => {
+            const card = document.createElement('div');
+            card.className = 'card h-100 shadow-sm position-relative';
+            card.style.minWidth = '0';
+            card.innerHTML = `
+              <div class="position-absolute top-0 start-0 m-2 bg-white px-2 py-1 rounded shadow-sm border" style="z-index: 2;">
+                <input class="form-check-input check-export-${safeGroupId}" type="checkbox" value="${keg.id}" id="chk-${keg.id}" checked onchange="updateJumlahTerpilih('${safeGroupId}')">
+                <label class="form-check-label small fw-bold text-dark ms-1" for="chk-${keg.id}" style="cursor:pointer;">Pilih</label>
+              </div>
+
+              <img src="${keg.foto}" class="card-img-top img-preview" alt="Foto Kegiatan" onerror="this.src='https://via.placeholder.com/300x220?text=Foto+Tidak+Tersedia'">
+              <div class="card-body d-flex flex-column">
+                <h6 class="card-title fw-bold text-primary"></h6>
+                <p class="card-text mb-1"><i class="bi bi-geo-alt-fill text-danger"></i> <span class="txt-tempat"></span></p>
+                <small class="text-muted mb-3"><i class="bi bi-clock"></i> Diunggah: ${keg.tanggal}</small>
+                
+                <div class="mt-auto pt-2 border-top d-flex justify-content-end gap-2">
+                  <button class="btn btn-sm btn-outline-warning" onclick="bukaModalEdit('${bulan}', '${tahun}', ${idx})">
+                    <i class="bi bi-pencil-square"></i> Edit
+                  </button>
+                  <button class="btn btn-sm btn-outline-danger" onclick="konfirmasiHapus('${bulan}', '${tahun}', ${idx}, this)">
+                    <i class="bi bi-trash"></i> Hapus
+                  </button>
+                </div>
+              </div>
+            `;
+
+            card.querySelector('.card-title').textContent = keg.nama;
+            card.querySelector('.txt-tempat').textContent = keg.tempat;
+
+            gridDiv.appendChild(card);
+          });
+
+          sectionDiv.appendChild(gridDiv);
+          yearWrapper.appendChild(sectionDiv);
+        });
+
+        container.appendChild(yearWrapper);
+      });
+
+      if (totalTampil === 0) {
+        container.innerHTML = `
+          <div class="alert alert-warning d-flex justify-content-between align-items-center">
+            <span>Tidak ditemukan kegiatan untuk filter yang dipilih.</span>
+            <button class="btn btn-sm btn-outline-dark" onclick="resetFilterRiwayat()">Tampilkan Semua</button>
+          </div>
+        `;
+      }
+    }
+
+    function togglePilihSemua(safeGroupId, isChecked) {
+      document.querySelectorAll(`.check-export-${safeGroupId}`).forEach(cb => {
+        cb.checked = isChecked;
+      });
+      updateJumlahTerpilih(safeGroupId);
+    }
+
+    function updateJumlahTerpilih(safeGroupId) {
+      const semua = document.querySelectorAll(`.check-export-${safeGroupId}`);
+      const terpilih = document.querySelectorAll(`.check-export-${safeGroupId}:checked`);
+      const checkAll = document.getElementById(`check-all-${safeGroupId}`);
+      const btnExport = document.getElementById(`btn-export-${safeGroupId}`);
+
+      if (checkAll) {
+        checkAll.checked = (semua.length > 0 && semua.length === terpilih.length);
+      }
+      if (btnExport) {
+        btnExport.innerHTML = `<i class="bi bi-file-earmark-word me-1"></i> Export Word (${terpilih.length} Halaman)`;
+      }
+    }
+
+    function resizeBase64ForWord(base64Str, maxWidth, maxHeight = 1000, keepPng = false) {
+      return new Promise((resolve) => {
+        if (!base64Str) return resolve(null);
+        const img = new Image();
+        img.onload = function() {
+          let width = img.width;
+          let height = img.height;
+
+          if (width > maxWidth) {
+            height = Math.round((height * maxWidth) / width);
+            width = maxWidth;
+          }
+          if (height > maxHeight) {
+            width = Math.round((width * maxHeight) / height);
+            height = maxHeight;
+          }
+
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+
+          if (keepPng) {
+            ctx.clearRect(0, 0, width, height);
+            ctx.drawImage(img, 0, 0, width, height);
+            resolve({ dataUrl: canvas.toDataURL('image/png'), width: width, height: height });
+          } else {
+            ctx.drawImage(img, 0, 0, width, height);
+            resolve({ dataUrl: canvas.toDataURL('image/jpeg', 0.85), width: width, height: height });
+          }
+        };
+        img.onerror = function() { resolve(null); };
+        img.src = base64Str;
+      });
+    }
+
+    function dataUrlToUint8Array(dataUrl) {
+      const base64 = dataUrl.split(',')[1];
+      const binaryString = atob(base64);
+      const len = binaryString.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) {
+        bytes[i] = binaryString.charCodeAt(i);
+      }
+      return bytes;
+    }
+
+    async function exportLaporanWord(bulan, tahun, btn) {
+      const safeGroupId = `${tahun}-${bulan}`.replace(/\s+/g, '-');
+      const selectedIds = Array.from(document.querySelectorAll(`.check-export-${safeGroupId}:checked`))
+        .map(cb => cb.value);
+
+      if (selectedIds.length === 0) {
+        alert('Silakan centang minimal 1 kegiatan yang ingin di-export ke Word.');
+        return;
+      }
+
+      const originalHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Menyusun DOCX...';
+
+      try {
+        const res = await callApi('getReportWordDataByBulanTahun', {
+          emailUser: currentUser.email,
+          bulan: bulan,
+          tahun: tahun,
+          selectedIds: selectedIds
+        });
+
+        btn.disabled = false;
+        btn.innerHTML = originalHtml;
+
+        if (!res || !res.success) {
+          alert(res ? res.message : 'Respons kosong dari server.');
+          return;
+        }
+        if (!res.kegiatanList || res.kegiatanList.length === 0) {
+          alert(`Tidak ada kegiatan pada bulan ${bulan} ${tahun} untuk dibuat laporan.`);
+          return;
+        }
+
+        const {
+          Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell,
+          ImageRun, WidthType, AlignmentType, BorderStyle, VerticalAlign, PageBreak
+        } = docx;
+
+        const logoObj = await resizeBase64ForWord(res.logoBase64, 150, 150, true);
+        const logoBytes = logoObj ? dataUrlToUint8Array(logoObj.dataUrl) : null;
+
+        const buatKopSurat = () => {
+          const noBorder = {
+            top: { style: BorderStyle.NONE, size: 0, color: "auto" },
+            bottom: { style: BorderStyle.NONE, size: 0, color: "auto" },
+            left: { style: BorderStyle.NONE, size: 0, color: "auto" },
+            right: { style: BorderStyle.NONE, size: 0, color: "auto" },
+          };
+
+          return new Table({
+            width: { size: 100, type: WidthType.PERCENTAGE },
+            borders: {
+              top: { style: BorderStyle.NONE, size: 0, color: "auto" },
+              left: { style: BorderStyle.NONE, size: 0, color: "auto" },
+              right: { style: BorderStyle.NONE, size: 0, color: "auto" },
+              insideHorizontal: { style: BorderStyle.NONE, size: 0, color: "auto" },
+              insideVertical: { style: BorderStyle.NONE, size: 0, color: "auto" },
+              bottom: { style: BorderStyle.SINGLE, size: 18, color: "000000" },
+            },
+            rows: [
+              new TableRow({
+                children: [
+                  new TableCell({
+                    width: { size: 16, type: WidthType.PERCENTAGE },
+                    verticalAlign: VerticalAlign.CENTER,
+                    borders: noBorder,
+                    children: [
+                      new Paragraph({
+                        alignment: AlignmentType.CENTER,
+                        children: logoBytes ? [
+                          new ImageRun({
+                            data: logoBytes,
+                            transformation: { width: 65, height: 78 },
+                          })
+                        ] : []
+                      })
+                    ]
+                  }),
+                  new TableCell({
+                    width: { size: 84, type: WidthType.PERCENTAGE },
+                    verticalAlign: VerticalAlign.CENTER,
+                    borders: noBorder,
+                    children: [
+                      new Paragraph({
+                        alignment: AlignmentType.CENTER,
+                        spacing: { before: 0, after: 0 },
+                        children: [new TextRun({ text: "PEMERINTAH KABUPATEN WONOSOBO", font: "Arial", size: 26 })]
+                      }),
+                      new Paragraph({
+                        alignment: AlignmentType.CENTER,
+                        spacing: { before: 0, after: 0 },
+                        children: [new TextRun({ text: "DINAS KESEHATAN", font: "Arial", size: 26 })]
+                      }),
+                      new Paragraph({
+                        alignment: AlignmentType.CENTER,
+                        spacing: { before: 0, after: 20 },
+                        children: [new TextRun({ text: "PUSKESMAS KALIWIRO", font: "Arial", size: 30, bold: true })]
+                      }),
+                      new Paragraph({
+                        alignment: AlignmentType.CENTER,
+                        spacing: { before: 0, after: 0 },
+                        children: [new TextRun({ text: "Jalan Selomanik Nomor 02 Kaliwiro Jawa Tengah 56364", font: "Arial", size: 19 })]
+                      }),
+                      new Paragraph({
+                        alignment: AlignmentType.CENTER,
+                        spacing: { before: 0, after: 0 },
+                        children: [new TextRun({ text: "Telepon 0882-2975-8069", font: "Arial", size: 19 })]
+                      }),
+                      new Paragraph({
+                        alignment: AlignmentType.CENTER,
+                        spacing: { before: 0, after: 80 },
+                        children: [new TextRun({ text: "Laman puskesmas-kaliwiro.wonosobokab.go.id, Pos-el pkmkaliwiro@gmail.com", font: "Arial", size: 19 })]
+                      }),
+                    ]
+                  })
+                ]
+              })
+            ]
+          });
+        };
+
+        const docChildren = [];
+
+        for (let i = 0; i < res.kegiatanList.length; i++) {
+          const item = res.kegiatanList[i];
+
+          if (i > 0) {
+            docChildren.push(new Paragraph({ children: [new PageBreak()] }));
+          }
+
+          docChildren.push(buatKopSurat());
+
+          docChildren.push(
+            new Paragraph({
+              alignment: AlignmentType.CENTER,
+              spacing: { before: 200, after: 60 },
+              children: [
+                new TextRun({
+                  text: `DOKUMENTASI KEGIATAN ${(item.nama || '').toUpperCase()}`,
+                  font: "Arial", size: 24, bold: true
+                })
+              ]
+            }),
+            new Paragraph({
+              alignment: AlignmentType.CENTER,
+              spacing: { before: 0, after: 240 },
+              children: [
+                new TextRun({
+                  text: `DI ${(item.tempat || '').toUpperCase()} BULAN ${bulan.toUpperCase()} TAHUN ${res.tahun}`,
+                  font: "Arial", size: 22, bold: true
+                })
+              ]
+            })
+          );
+
+          const fotoObj = await resizeBase64ForWord(item.fotoBase64, 460, 500, false);
+          if (fotoObj) {
+            const fotoBytes = dataUrlToUint8Array(fotoObj.dataUrl);
+            docChildren.push(
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                spacing: { before: 60, after: 120 },
+                children: [
+                  new ImageRun({
+                    data: fotoBytes,
+                    transformation: { width: fotoObj.width, height: fotoObj.height }
+                  })
+                ]
+              })
+            );
+          } else {
+            docChildren.push(
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                spacing: { before: 300, after: 300 },
+                children: [new TextRun({ text: "(Foto kegiatan tidak tersedia)", italics: true, color: "777777" })]
+              })
+            );
+          }
+        }
+
+        const doc = new Document({
+          sections: [{
+            properties: {
+              page: {
+                size: { width: 11906, height: 16838 },
+                margin: { top: 680, right: 1134, bottom: 680, left: 1134 }
+              }
+            },
+            children: docChildren
+          }]
+        });
+
+        const blob = await Packer.toBlob(doc);
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `Dokumentasi_Kegiatan_${bulan}_${res.tahun}.docx`;
+        link.style.display = 'none';
+
+        document.body.appendChild(link);
+        link.click();
+
+        setTimeout(() => {
+          document.body.removeChild(link);
+          URL.revokeObjectURL(url);
+        }, 1000);
+
+      } catch (err) {
+        btn.disabled = false;
+        btn.innerHTML = originalHtml;
+        alert('Gagal memanggil server atau membuat DOCX: ' + err.message);
+      }
+    }
+    
+    function bukaModalEdit(bulan, tahun, idx) {
+      if (!cacheDataBulan || !cacheDataBulan[tahun] || !cacheDataBulan[tahun][bulan] || !cacheDataBulan[tahun][bulan][idx]) {
+        alert('Data kegiatan tidak ditemukan di memori. Silakan klik Refresh Data.');
+        return;
+      }
+
+      const keg = cacheDataBulan[tahun][bulan][idx];
+      document.getElementById('edit-id').value = keg.id;
+      document.getElementById('edit-bulan').value = bulan;
+      
+      const elEditTahun = document.getElementById('edit-tahun');
+      if (elEditTahun) {
+        elEditTahun.value = tahun;
+      }
+
+      document.getElementById('edit-nama').value = keg.nama;
+      document.getElementById('edit-tempat').value = keg.tempat;
+      document.getElementById('edit-foto').value = '';
+
+      const modalEl = document.getElementById('modalEditKegiatan');
+      if (!modalEl) {
+        alert('Elemen HTML #modalEditKegiatan belum ditambahkan!');
+        return;
+      }
+
+      if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+        if (!modalEditInstance) {
+          modalEditInstance = new bootstrap.Modal(modalEl);
+        }
+        modalEditInstance.show();
+      } else {
+        modalEl.classList.add('show');
+        modalEl.style.display = 'block';
+        modalEl.style.backgroundColor = 'rgba(0,0,0,0.5)';
+      }
+    }
+
+    function tutupModalEdit() {
+      const modalEl = document.getElementById('modalEditKegiatan');
+      if (modalEditInstance) {
+        modalEditInstance.hide();
+      } else if (modalEl) {
+        modalEl.classList.remove('show');
+        modalEl.style.display = 'none';
+      }
+    }
+
+    async function konfirmasiHapus(bulan, tahun, idx, btn) {
+      if (!cacheDataBulan || !cacheDataBulan[tahun] || !cacheDataBulan[tahun][bulan] || !cacheDataBulan[tahun][bulan][idx]) {
+        alert('Data kegiatan tidak ditemukan di memori. Silakan muat ulang halaman.');
+        return;
+      }
+
+      const keg = cacheDataBulan[tahun][bulan][idx];
+
+      if (!confirm('Yakin ingin menghapus dokumentasi "' + keg.nama + '"?\nFoto terkait juga akan dihapus permanen dari penyimpanan.')) {
+        return;
+      }
+
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+
+      try {
+        const res = await callApi('hapusKegiatan', {
+          emailUser: currentUser.email,
+          idKegiatan: keg.id
+        });
+        if (res && res.status === 'success') {
+          loadDataKegiatan();
+        } else {
+          btn.disabled = false;
+          btn.innerHTML = '<i class="bi bi-trash"></i> Hapus';
+          alert(res ? res.message : 'Gagal menghapus data.');
+        }
+      } catch (err) {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-trash"></i> Hapus';
+        alert('Error Server: ' + err.message);
+      }
+    }
+
+    async function simpanPerubahanEdit() {
+      const id = document.getElementById('edit-id').value;
+      const bulanBaru = document.getElementById('edit-bulan').value;
+      const elTahun = document.getElementById('edit-tahun');
+      const tahunBaru = elTahun && elTahun.value.trim() ? elTahun.value.trim() : new Date().getFullYear().toString();
+      const namaBaru = document.getElementById('edit-nama').value.trim();
+      const tempatBaru = document.getElementById('edit-tempat').value.trim();
+      const fileInput = document.getElementById('edit-foto');
+      const btn = document.getElementById('btn-simpan-edit');
+
+      if (!namaBaru || !tempatBaru) {
+        alert('Nama dan tempat kegiatan tidak boleh kosong!');
+        return;
+      }
+
+      if (!/^\d{4}$/.test(tahunBaru)) {
+        alert('Tahun kegiatan harus berupa 4 digit angka (contoh: 2026).');
+        return;
+      }
+
+      let fileDataBaru = null;
+      let fileNameBaru = null;
+
+      if (fileInput.files.length > 0) {
+        const fileObj = await readFileAsBase64(fileInput.files[0]);
+        fileDataBaru = fileObj.data;
+        fileNameBaru = fileObj.name;
+      }
+
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Menyimpan...';
+
+      try {
+        const res = await callApi('updateKegiatan', {
+          emailUser: currentUser.email,
+          idKegiatan: id,
+          bulanBaru: bulanBaru,
+          tahunBaru: tahunBaru,
+          namaBaru: namaBaru,
+          tempatBaru: tempatBaru,
+          fileDataBaru: fileDataBaru,
+          fileNameBaru: fileNameBaru
+        });
+
+        btn.disabled = false;
+        btn.innerHTML = 'Simpan Perubahan';
+        if (res && res.status === 'success') {
+          tutupModalEdit();
+          alert(res.message);
+          loadDataKegiatan();
+        } else {
+          alert(res ? res.message : 'Respons kosong dari server.');
+        }
+      } catch (err) {
+        btn.disabled = false;
+        btn.innerHTML = 'Simpan Perubahan';
+        alert('Error Apps Script: ' + err.message);
+      }
+    }
+
+    // 1. Inisialisasi Peta Leaflet dengan Marker yang Bisa Digeser & Diklik
+    function initLeafletMap(rowId, defaultLat, defaultLng) {
+      const mapEl = document.getElementById(`map-${rowId}`);
+      if (!mapEl) return;
+
+      if (typeof L === 'undefined') {
+        mapEl.innerHTML = '<div class="p-3 text-danger small">Gagal memuat peta Leaflet. Pastikan koneksi internet aktif.</div>';
+        updateKoordinatDanAlamat(rowId, defaultLat, defaultLng);
+        return;
+      }
+
+      const map = L.map(`map-${rowId}`).setView([defaultLat, defaultLng], 15);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: 'OpenStreetMap'
+      }).addTo(map);
+
+      const marker = L.marker([defaultLat, defaultLng], { draggable: true }).addTo(map);
+      mapInstances[rowId] = { map, marker };
+
+      updateKoordinatDanAlamat(rowId, defaultLat, defaultLng);
+
+      marker.on('dragend', function(e) {
+        const pos = e.target.getLatLng();
+        updateKoordinatDanAlamat(rowId, pos.lat, pos.lng);
+      });
+
+      map.on('click', function(e) {
+        marker.setLatLng(e.latlng);
+        updateKoordinatDanAlamat(rowId, e.latlng.lat, e.latlng.lng);
+      });
+
+      ambilLokasiGPS(rowId, true);
+    }
+
+    // 2. Ambil Lokasi GPS Perangkat (HP / Laptop)
+    function ambilLokasiGPS(rowId, silent = false) {
+      if (!navigator.geolocation) {
+        if (!silent) alert('Browser tidak mendukung GPS.');
+        return;
+      }
+
+      const alamatInput = document.getElementById(`alamat-${rowId}`);
+      if (!silent && alamatInput) alamatInput.value = 'Mendeteksi satelit GPS...';
+
+      navigator.geolocation.getCurrentPosition(
+        function(pos) {
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+          if (mapInstances[rowId]) {
+            mapInstances[rowId].map.setView([lat, lng], 17);
+            mapInstances[rowId].marker.setLatLng([lat, lng]);
+          }
+          updateKoordinatDanAlamat(rowId, lat, lng);
+        },
+        function(err) {
+          if (!silent) alert('Gagal mengambil GPS: ' + err.message + '. Silakan geser pin peta secara manual.');
+        },
+        { enableHighAccuracy: true, timeout: 8000 }
+      );
+    }
+
+    // 3. Reverse Geocoding
+    async function updateKoordinatDanAlamat(rowId, lat, lng) {
+      const coordInput = document.getElementById(`coord-${rowId}`);
+      const alamatInput = document.getElementById(`alamat-${rowId}`);
+      if (!coordInput || !alamatInput) return;
+
+      coordInput.value = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+      alamatInput.value = 'Mencari alamat dari titik koordinat...';
+
+      try {
+        const params = new URLSearchParams({
+          format: 'jsonv2',
+          lat: lat,
+          lon: lng,
+          'accept-language': 'id'
+        });
+        const response = await fetch('https://nominatim.openstreetmap.org/reverse?' + params.toString());
+        const data = await response.json();
+        if (data && data.display_name) {
+          alamatInput.value = data.display_name;
+        } else {
+          alamatInput.value = `Koordinat: ${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+        }
+      } catch (e) {
+        alamatInput.value = `Koordinat: ${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+      }
+    }
+  </script>
 </body>
 </html>
